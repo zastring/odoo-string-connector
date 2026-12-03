@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_string_open" model="ir.actions.server">
+        <field name="name">String</field>
+        <field name="model_id" ref="base.model_res_config_settings"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_string_open()</field>
+    </record>
+
+    <menuitem id="menu_string_root"
+              name="String"
+              action="action_string_open"
+              web_icon="string_connector,static/description/icon.png"
+              groups="sales_team.group_sale_salesman"
+              sequence="40"/>
+</odoo>

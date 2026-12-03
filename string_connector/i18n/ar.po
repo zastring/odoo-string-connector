@@ -1,0 +1,79 @@
+# Arabic translation for the String connector.
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 18.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: \n"
+"Language: ar\n"
+"Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Connection"
+msgstr "الاتصال"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Connect to String"
+msgstr "الربط مع سترينغ"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Connect"
+msgstr "ربط"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "String is connected"
+msgstr "سترينغ مرتبط"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Open String"
+msgstr "فتح سترينغ"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Disconnect"
+msgstr "فصل الربط"
+
+#. module: string_connector
+#: model:ir.model.fields,field_description:string_connector.field_res_config_settings__string_url
+msgid "String address"
+msgstr "عنوان سترينغ"
+
+#. module: string_connector
+#: model:ir.model.fields,field_description:string_connector.field_res_config_settings__string_pairing_code
+msgid "Pairing code"
+msgstr "رمز الربط"
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "String is connected"
+msgstr "تم ربط سترينغ"
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "Paste the pairing code from String first."
+msgstr "الصق رمز الربط من سترينغ أولاً."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "Only an administrator can connect String."
+msgstr "يمكن للمسؤول فقط ربط سترينغ."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "String could not be reached. Check the address and try again."
+msgstr "تعذّر الوصول إلى سترينغ. تحقّق من العنوان وحاول مرة أخرى."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "Enter your String address, for example https://yourcompany.thestring.net"
+msgstr "أدخل عنوان مساحة العمل في سترينغ، مثل https://yourcompany.thestring.net"
