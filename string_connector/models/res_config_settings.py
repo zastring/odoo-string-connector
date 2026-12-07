@@ -1,4 +1,8 @@
+import hashlib
+import hmac
+import json
 import logging
+import time
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
@@ -14,6 +18,17 @@ KEY_NAME = "String connector"
 RULE_NAME = "String: sync leads"  # created in Odoo by String over the API
 ALLOWED_SUFFIX = "thestring.net"
 TIMEOUT = 60  # String verifies the key against this Odoo before answering.
+
+EMBED_ERRORS = {
+    "email_taken": "Your email already has a String account. Ask your String administrator to link it to your Odoo user.",
+    "no_email": "Add an email to your Odoo user to open String here.",
+    "two_factor": "Your company uses two-step verification in String: open String in your browser and sign in.",
+    "seat_limit": "Your String plan has no free seat for a new user. Ask your String administrator.",
+    "inactive": "Your String account is deactivated. Ask your String administrator.",
+    "odoo_not_connected": "String does not recognise this Odoo. An administrator connects it again in Settings > String.",
+    "no_role": "String has no agent role to give you. Ask your String administrator to add one, then try again.",
+    "busy": "String is already opening for you. Wait a few seconds and try again.",
+}
 
 
 class ResConfigSettings(models.TransientModel):
@@ -143,6 +158,8 @@ class ResConfigSettings(models.TransientModel):
         params.set_param("string_connector.url", base)
         params.set_param("string_connector.connected", "1")
         params.set_param("string_connector.dashboard_url", body.get("dashboard_url") or base)
+        # Signs the String screen's sign-in requests (one per Odoo user who opens String inside Odoo).
+        params.set_param("string_connector.embed_secret", body.get("embed_secret") or False)
         _logger.info("String connected for database %s", self.env.cr.dbname)
         return {
             "type": "ir.actions.client",
@@ -162,13 +179,59 @@ class ResConfigSettings(models.TransientModel):
         self._string_revoke_keys(committed=True)
         self._string_remove_rule()
         self.env["ir.config_parameter"].sudo().set_param("string_connector.connected", "0")
+        self.env["ir.config_parameter"].sudo().set_param("string_connector.embed_secret", False)
         return {"type": "ir.actions.client", "tag": "reload"}
 
     @api.model
     def action_string_open(self):
-        url = self.env["ir.config_parameter"].sudo().get_param("string_connector.dashboard_url")
-        if not url:
+        params = self.env["ir.config_parameter"].sudo()
+        if params.get_param("string_connector.connected") != "1":
             return self.env["ir.actions.actions"]._for_xml_id("base.res_config_setting_act_window") | {
                 "context": {"module": "string_connector"},
             }
-        return {"type": "ir.actions.act_url", "url": url, "target": "new"}
+        if not params.get_param("string_connector.embed_secret"):
+            # Paired before the String screen existed: String opens in a new tab until the app is paired again.
+            return {"type": "ir.actions.act_url", "url": params.get_param("string_connector.dashboard_url"), "target": "new"}
+        # The inbox, WhatsApp and every String screen, inside Odoo, signed in as this Odoo user.
+        return {"type": "ir.actions.client", "tag": "string_connector.frame", "name": "String"}
+
+    @api.model
+    def _string_embed_url(self, user):
+        """A single-use link that signs this Odoo user into String (the frame of the String screen)."""
+        params = self.env["ir.config_parameter"].sudo()
+        base = params.get_param("string_connector.url")
+        secret = params.get_param("string_connector.embed_secret")
+        if params.get_param("string_connector.connected") != "1" or not base or not secret:
+            raise UserError(_("String is not connected. An administrator connects it in Settings > String."))
+        body = json.dumps({
+            "database": self.env.cr.dbname,
+            "user": {
+                "id": user.id,
+                "email": (user.email or "").strip(),
+                "name": user.name or "",
+                "admin": user.has_group("base.group_system"),
+            },
+        }, separators=(",", ":"))
+        timestamp = str(int(time.time()))
+        signature = hmac.new(secret.encode(), (timestamp + "." + body).encode(), hashlib.sha256).hexdigest()
+        try:
+            response = requests.post(
+                base.rstrip("/") + "/api/v1/odoo/embed",
+                data=body,
+                headers={
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                    "User-Agent": "String-Odoo-App/1.1",
+                    "X-String-Timestamp": timestamp,
+                    "X-String-Signature": signature,
+                },
+                timeout=20,
+                allow_redirects=False,
+            )
+            answer = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
+        except requests.RequestException:
+            raise UserError(_("String could not be reached. Try again in a moment."))
+        url = answer.get("url") or ""
+        if response.status_code == 200 and url.startswith("https://"):
+            return url
+        raise UserError(EMBED_ERRORS.get(answer.get("error"), _("String could not open (HTTP %s).", response.status_code)))

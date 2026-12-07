@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="string_connector.StringFrame">
+        <div class="o_action h-100 d-flex flex-column">
+            <iframe src="/string_connector/frame" title="String" class="flex-grow-1 w-100 border-0"
+                    allow="clipboard-read; clipboard-write; microphone; camera"/>
+        </div>
+    </t>
+</templates>

@@ -9,7 +9,7 @@
                 <app data-string="String" string="String" name="string_connector" groups="base.group_system">
                     <block title="Connection" name="string_connection">
                         <setting string="Connect to String"
-                                 help="Lead outcomes from Odoo (booked, won, lost) are sent to Meta, TikTok, Snapchat, LinkedIn and X through String, and your best customers become lookalike audiences."
+                                 help="Lead outcomes from Odoo (qualified, won, lost) are sent to Meta, TikTok, Snapchat, LinkedIn and X through String, and your best customers become lookalike audiences."
                                  invisible="string_connected">
                             <div class="mt8">
                                 <field name="string_url" placeholder="https://yourcompany.thestring.net"/>

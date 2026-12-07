@@ -52,6 +52,12 @@ class TestStringConnect(TransactionCase):
         self.assertEqual(len(self._keys()), 1)
         self.assertEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.connected"), "1")
 
+    def test_connect_keeps_the_key_that_signs_the_string_screen(self):
+        body = {"connected": True, "dashboard_url": "https://clinic.thestring.net", "embed_secret": "abc"}
+        with patch(PATH, return_value=_response(200, body)):
+            self._settings().action_string_connect()
+        self.assertEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.embed_secret"), "abc")
+
     def test_the_odoo_address_is_sent_as_an_https_origin(self):
         # Behind a TLS proxy web.base.url often says http, sometimes with the port.
         self.env["ir.config_parameter"].sudo().set_param("web.base.url", "http://crm.clinic.sa:8069")
@@ -103,3 +109,48 @@ class TestStringConnect(TransactionCase):
         self._settings().action_string_disconnect()
 
         self.assertFalse(self.env["base.automation"].with_context(active_test=False).search([("name", "=", "String: sync leads")]))
+
+
+@tagged("post_install", "-at_install")
+class TestStringFrame(TransactionCase):
+    """The String screen inside Odoo: a signed request gets this Odoo user's sign-in link."""
+
+    def setUp(self):
+        super().setUp()
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_param("string_connector.url", "https://clinic.thestring.net")
+        params.set_param("string_connector.connected", "1")
+        params.set_param("string_connector.embed_secret", "s3cret")
+
+    def test_the_menu_opens_string_inside_odoo(self):
+        action = self.env["res.config.settings"].action_string_open()
+        self.assertEqual(action["type"], "ir.actions.client")
+        self.assertEqual(action["tag"], "string_connector.frame")
+
+    def test_the_sign_in_request_is_signed_for_this_user(self):
+        import hashlib
+        import hmac
+
+        answer = _response(200, {"url": "https://dashboard.thestring.net/embed/odoo#code=x&tenant_url=y"})
+        with patch(PATH, return_value=answer) as post:
+            url = self.env["res.config.settings"]._string_embed_url(self.env.user)
+
+        self.assertEqual(url, "https://dashboard.thestring.net/embed/odoo#code=x&tenant_url=y")
+        self.assertEqual(post.call_args.args[0], "https://clinic.thestring.net/api/v1/odoo/embed")
+        headers = post.call_args.kwargs["headers"]
+        body = post.call_args.kwargs["data"]
+        expected = hmac.new(b"s3cret", (headers["X-String-Timestamp"] + "." + body).encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(headers["X-String-Signature"], expected)
+        self.assertIn('"id":%d' % self.env.user.id, body)
+
+    def test_a_refusal_is_shown_in_words(self):
+        with patch(PATH, return_value=_response(409, {"error": "email_taken"})):
+            with self.assertRaises(UserError):
+                self.env["res.config.settings"]._string_embed_url(self.env.user)
+
+    def test_every_refusal_string_sends_has_words(self):
+        for error in ("no_role", "busy", "seat_limit", "two_factor"):
+            with patch(PATH, return_value=_response(429 if error == "busy" else 409, {"error": error})):
+                with self.assertRaises(UserError) as caught:
+                    self.env["res.config.settings"]._string_embed_url(self.env.user)
+            self.assertNotIn("HTTP", str(caught.exception))
