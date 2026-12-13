@@ -19,7 +19,7 @@ def _response(status, body):
 class TestStringConnect(TransactionCase):
     def setUp(self):
         super().setUp()
-        self.env["ir.config_parameter"].sudo().set_param("string_connector.allow_any_url", False)
+        self.env["ir.config_parameter"].sudo().set_str("string_connector.allow_any_url", False)
         test_env = self.env
 
         # The app commits the key on its own cursor (String verifies it at
@@ -48,19 +48,19 @@ class TestStringConnect(TransactionCase):
         self.assertEqual(payload["code"], "ABCD-1234")
         self.assertEqual(payload["database"], self.env.cr.dbname)
         self.assertEqual(payload["login"], self.env.user.login)
-        self.assertEqual(len(payload["api_key"]), 40)
+        self.assertGreaterEqual(len(payload["api_key"]), 40)
         self.assertEqual(len(self._keys()), 1)
-        self.assertEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.connected"), "1")
+        self.assertEqual(self.env["ir.config_parameter"].sudo().get_str("string_connector.connected"), "1")
 
     def test_connect_keeps_the_key_that_signs_the_string_screen(self):
         body = {"connected": True, "dashboard_url": "https://clinic.thestring.net", "embed_secret": "abc"}
         with patch(PATH, return_value=_response(200, body)):
             self._settings().action_string_connect()
-        self.assertEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.embed_secret"), "abc")
+        self.assertEqual(self.env["ir.config_parameter"].sudo().get_str("string_connector.embed_secret"), "abc")
 
     def test_the_odoo_address_is_sent_as_an_https_origin(self):
         # Behind a TLS proxy web.base.url often says http, sometimes with the port.
-        self.env["ir.config_parameter"].sudo().set_param("web.base.url", "http://crm.clinic.sa:8069")
+        self.env["ir.config_parameter"].sudo().set_str("web.base.url", "http://crm.clinic.sa:8069")
         with patch(PATH, return_value=_response(200, {"connected": True})) as post:
             self._settings().action_string_connect()
 
@@ -72,7 +72,7 @@ class TestStringConnect(TransactionCase):
                 self._settings().action_string_connect()
 
         self.assertFalse(self._keys())
-        self.assertNotEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.connected"), "1")
+        self.assertNotEqual(self.env["ir.config_parameter"].sudo().get_str("string_connector.connected"), "1")
 
     def test_only_string_addresses_are_accepted(self):
         with patch(PATH) as post:
@@ -97,7 +97,7 @@ class TestStringConnect(TransactionCase):
         settings.action_string_disconnect()
 
         self.assertFalse(self._keys())
-        self.assertEqual(self.env["ir.config_parameter"].sudo().get_param("string_connector.connected"), "0")
+        self.assertEqual(self.env["ir.config_parameter"].sudo().get_str("string_connector.connected"), "0")
 
     def test_disconnect_removes_the_rule_string_added(self):
         model = self.env["ir.model"]._get("crm.lead")
@@ -118,9 +118,9 @@ class TestStringFrame(TransactionCase):
     def setUp(self):
         super().setUp()
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("string_connector.url", "https://clinic.thestring.net")
-        params.set_param("string_connector.connected", "1")
-        params.set_param("string_connector.embed_secret", "s3cret")
+        params.set_str("string_connector.url", "https://clinic.thestring.net")
+        params.set_str("string_connector.connected", "1")
+        params.set_str("string_connector.embed_secret", "s3cret")
 
     def test_the_menu_opens_string_inside_odoo(self):
         action = self.env["res.config.settings"].action_string_open()

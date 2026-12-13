@@ -3,7 +3,7 @@
 Odoo app that connects Odoo CRM to [String](https://thestring.net): lead outcomes (booked, won, lost) are sent to Meta, TikTok, Snapchat, LinkedIn and X, and your best customers become lookalike audiences. The String menu in Odoo opens the String inbox (WhatsApp, messages, website chat) inside Odoo, already signed in as the Odoo user.
 
 - Module: `string_connector/` (technical name unchanged; the app was called "String Connector" before 18.0.1.1.1)
-- Odoo version: 18.0 (this branch). Other versions live on their own branches.
+- Odoo version: 20.0 (this branch). Other versions live on their own branches.
 - License: LGPL-3, free.
 
 ## Install

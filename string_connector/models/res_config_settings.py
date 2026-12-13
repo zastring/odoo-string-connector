@@ -47,7 +47,7 @@ class ResConfigSettings(models.TransientModel):
 
     @api.depends("string_url")
     def _compute_string_connected(self):
-        connected = self.env["ir.config_parameter"].sudo().get_param("string_connector.connected") == "1"
+        connected = self.env["ir.config_parameter"].sudo().get_str("string_connector.connected") == "1"
         for record in self:
             record.string_connected = connected
 
@@ -57,7 +57,7 @@ class ResConfigSettings(models.TransientModel):
         host = (parsed.hostname or "").lower()
         # Any address (http, localhost) only on a development or test server, never in production.
         dev = self._string_dev_server() and (
-            self.env["ir.config_parameter"].sudo().get_param("string_connector.allow_any_url") == "1"
+            self.env["ir.config_parameter"].sudo().get_str("string_connector.allow_any_url") == "1"
         )
         is_string_host = host == ALLOWED_SUFFIX or host.endswith("." + ALLOWED_SUFFIX)
         if not dev and (parsed.scheme != "https" or not is_string_host or parsed.query or parsed.username):
@@ -73,7 +73,7 @@ class ResConfigSettings(models.TransientModel):
 
         web.base.url can hold http (behind a TLS proxy) or a port; String only calls an HTTPS origin.
         """
-        raw = (self.env["ir.config_parameter"].sudo().get_param("web.base.url") or "").strip()
+        raw = (self.env["ir.config_parameter"].sudo().get_str("web.base.url") or "").strip()
         parsed = urlparse(raw)
         host = (parsed.hostname or "").lower()
         if not host:
@@ -114,7 +114,7 @@ class ResConfigSettings(models.TransientModel):
         and would not see an uncommitted key."""
         self._string_revoke_keys(committed=True)
         with self._string_committed_env() as env:
-            return env["res.users.apikeys"]._generate(None, KEY_NAME, None)
+            return env["res.users.apikeys"]._generate("rpc", KEY_NAME, None)
 
     def action_string_connect(self):
         self.ensure_one()
@@ -155,11 +155,11 @@ class ResConfigSettings(models.TransientModel):
             raise UserError(message)
 
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("string_connector.url", base)
-        params.set_param("string_connector.connected", "1")
-        params.set_param("string_connector.dashboard_url", body.get("dashboard_url") or base)
+        params.set_str("string_connector.url", base)
+        params.set_str("string_connector.connected", "1")
+        params.set_str("string_connector.dashboard_url", body.get("dashboard_url") or base)
         # Signs the String screen's sign-in requests (one per Odoo user who opens String inside Odoo).
-        params.set_param("string_connector.embed_secret", body.get("embed_secret") or False)
+        params.set_str("string_connector.embed_secret", body.get("embed_secret") or False)
         _logger.info("String connected for database %s", self.env.cr.dbname)
         return {
             "type": "ir.actions.client",
@@ -178,20 +178,20 @@ class ResConfigSettings(models.TransientModel):
             raise UserError(_("Only an administrator can disconnect String."))
         self._string_revoke_keys(committed=True)
         self._string_remove_rule()
-        self.env["ir.config_parameter"].sudo().set_param("string_connector.connected", "0")
-        self.env["ir.config_parameter"].sudo().set_param("string_connector.embed_secret", False)
+        self.env["ir.config_parameter"].sudo().set_str("string_connector.connected", "0")
+        self.env["ir.config_parameter"].sudo().set_str("string_connector.embed_secret", False)
         return {"type": "ir.actions.client", "tag": "reload"}
 
     @api.model
     def action_string_open(self):
         params = self.env["ir.config_parameter"].sudo()
-        if params.get_param("string_connector.connected") != "1":
+        if params.get_str("string_connector.connected") != "1":
             return self.env["ir.actions.actions"]._for_xml_id("base.res_config_setting_act_window") | {
                 "context": {"module": "string_connector"},
             }
-        if not params.get_param("string_connector.embed_secret"):
+        if not params.get_str("string_connector.embed_secret"):
             # Paired before the String screen existed: String opens in a new tab until the app is paired again.
-            return {"type": "ir.actions.act_url", "url": params.get_param("string_connector.dashboard_url"), "target": "new"}
+            return {"type": "ir.actions.act_url", "url": params.get_str("string_connector.dashboard_url"), "target": "new"}
         # The inbox, WhatsApp and every String screen, inside Odoo, signed in as this Odoo user.
         return {"type": "ir.actions.client", "tag": "string_connector.frame", "name": "String"}
 
@@ -199,9 +199,9 @@ class ResConfigSettings(models.TransientModel):
     def _string_embed_url(self, user):
         """A single-use link that signs this Odoo user into String (the frame of the String screen)."""
         params = self.env["ir.config_parameter"].sudo()
-        base = params.get_param("string_connector.url")
-        secret = params.get_param("string_connector.embed_secret")
-        if params.get_param("string_connector.connected") != "1" or not base or not secret:
+        base = params.get_str("string_connector.url")
+        secret = params.get_str("string_connector.embed_secret")
+        if params.get_str("string_connector.connected") != "1" or not base or not secret:
             raise UserError(_("String is not connected. An administrator connects it in Settings > String."))
         body = json.dumps({
             "database": self.env.cr.dbname,
