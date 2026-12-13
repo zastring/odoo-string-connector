@@ -1,7 +1,7 @@
 {
     "name": "String Leads & CAPI",
     "summary": "Leads, CAPI & lookalikes: Meta, TikTok, Snap, LinkedIn, X",
-    "version": "18.0.1.1.1",
+    "version": "19.0.1.1.2",
     "category": "Sales/CRM",
     "author": "String (Elselassel Al-Dhakia Co. for Information Technology)",
     "website": "https://thestring.net",
