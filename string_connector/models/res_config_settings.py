@@ -22,7 +22,7 @@ RULE_NAMES = (RULE_NAME, "String: sync calendar", "String: sync products")
 # What a connection leaves in the System Parameters; cleared on disconnect and uninstall.
 CONNECTION_PARAMS = (
     "string_connector.start_token",
-    "string_connector.start_status",
+    "string_connector.start_confirm",
     "string_connector.connected",
     "string_connector.dashboard_url",
     "string_connector.embed_secret",
@@ -73,6 +73,7 @@ class ResConfigSettings(models.TransientModel):
     string_workspace = fields.Char(string="String workspace", compute="_compute_string_connected")
     string_connected_by = fields.Char(string="Connected by", compute="_compute_string_connected")
     string_starting = fields.Boolean(compute="_compute_string_connected")
+    string_confirming = fields.Boolean(compute="_compute_string_connected")
 
     @api.depends("string_url")
     def _compute_string_connected(self):
@@ -82,7 +83,9 @@ class ResConfigSettings(models.TransientModel):
             record.string_connected = connected
             record.string_workspace = connected and (params.get_param("string_connector.workspace") or False)
             record.string_connected_by = connected and (params.get_param("string_connector.connected_by") or False)
-            record.string_starting = not connected and bool(params.get_param("string_connector.start_token"))
+            started = not connected and bool(params.get_param("string_connector.start_token"))
+            record.string_confirming = started and params.get_param("string_connector.start_confirm") == "1"
+            record.string_starting = started and not record.string_confirming
 
     def _string_base_url(self, url=None):
         url = ((self.string_url if url is None else url) or "").strip().rstrip("/")
@@ -116,17 +119,22 @@ class ResConfigSettings(models.TransientModel):
         return "https://%s" % host
 
     @api.model
-    def _string_revoke_keys(self, committed=False):
-        """Remove every key this app created, for any user.
+    def _string_revoke_keys(self, committed=False, only=None, keep=None):
+        """Remove every key this app created, for any user; with only or keep (a key's id), just that one or all others.
 
         With committed=True the removal runs and commits in its own cursor, so
         it also sees (and removes) a key committed by _string_new_key().
         """
+        domain = [("name", "=", KEY_NAME)]
+        if only:
+            domain.append(("id", "=", only))
+        if keep:
+            domain.append(("id", "!=", keep))
         if not committed:
-            self.env["res.users.apikeys"].sudo().search([("name", "=", KEY_NAME)])._remove()
+            self.env["res.users.apikeys"].sudo().search(domain)._remove()
             return
         with self._string_committed_env() as env:
-            env["res.users.apikeys"].sudo().search([("name", "=", KEY_NAME)])._remove()
+            env["res.users.apikeys"].sudo().search(domain)._remove()
 
     @api.model
     def _string_remove_rule(self, committed=False):
@@ -157,10 +165,16 @@ class ResConfigSettings(models.TransientModel):
     def _string_new_key(self):
         """Create the key in its own committed transaction: String verifies it
         against this Odoo while the button's own transaction is still open,
-        and would not see an uncommitted key."""
-        self._string_revoke_keys(committed=True)
+        and would not see an uncommitted key.
+
+        Returns (key, its id). The earlier keys stay until String accepts this one: a start that waits for its
+        emailed code still works with its own key when this request is refused."""
         with self._string_committed_env() as env:
-            return env["res.users.apikeys"]._generate(None, KEY_NAME)
+            key = env["res.users.apikeys"]._generate(None, KEY_NAME)
+            record = env["res.users.apikeys"].sudo().search(
+                [("name", "=", KEY_NAME), ("user_id", "=", env.uid)], order="id desc", limit=1
+            )
+            return key, record.id
 
     def action_string_open_connect(self):
         """Opens the Connect window. The code is typed there, not in the settings form: Odoo saves the
@@ -194,7 +208,7 @@ class ResConfigSettings(models.TransientModel):
 
         # A dedicated key for String, under the administrator who connects
         # (String adds its sync rule in Odoo with it, which needs Settings rights).
-        api_key = self._string_new_key()
+        api_key, key_id = self._string_new_key()
 
         try:
             response = requests.post(
@@ -212,14 +226,15 @@ class ResConfigSettings(models.TransientModel):
             )
             body = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
         except requests.RequestException:
-            self._string_revoke_keys(committed=True)
+            self._string_revoke_keys(committed=True, only=key_id)
             raise UserError(_("String could not be reached. Check the address and try again."))
 
         if response.status_code != 200 or not body.get("connected"):
-            self._string_revoke_keys(committed=True)
+            self._string_revoke_keys(committed=True, only=key_id)
             message = body.get("message") or _("String refused the connection (HTTP %s).", response.status_code)
             raise UserError(message)
 
+        self._string_revoke_keys(committed=True, keep=key_id)
         params = self.env["ir.config_parameter"].sudo()
         params.set_param("string_connector.url", base)
         params.set_param("string_connector.connected", "1")
@@ -242,7 +257,8 @@ class ResConfigSettings(models.TransientModel):
         }
 
     # "Start with String": no String workspace yet. String opens one for this administrator's email (taken from
-    # Odoo with the key, not typed here), connects this Odoo to it, and the app collects the result.
+    # Odoo with the key, not typed here) once they type the code it emails them, connects this Odoo to it, and the
+    # app collects the result.
 
     def _string_central_url(self):
         configured = (self.env["ir.config_parameter"].sudo().get_param("string_connector.central_url") or "").strip()
@@ -256,7 +272,7 @@ class ResConfigSettings(models.TransientModel):
             raise UserError(_("Add an email to your Odoo user first: String sends your sign-in details there."))
         central = self._string_central_url()
         odoo_url = self._odoo_public_url()
-        api_key = self._string_new_key()
+        api_key, key_id = self._string_new_key()
         try:
             response = requests.post(
                 central + "/api/v1/crm/odoo/start",
@@ -273,62 +289,129 @@ class ResConfigSettings(models.TransientModel):
             )
             body = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
         except requests.RequestException:
-            self._string_revoke_keys(committed=True)
+            self._string_revoke_keys(committed=True, only=key_id)
             raise UserError(_("String could not be reached. Try again in a moment."))
         if response.status_code != 200 or not body.get("poll_token"):
-            self._string_revoke_keys(committed=True)
+            # Refused, or String already knows this email or this Odoo: the administrator pairs from String instead.
+            self._string_revoke_keys(committed=True, only=key_id)
             raise UserError(body.get("message") or _("String refused to start (HTTP %s).", response.status_code))
-        if body.get("status") == "awaiting_connection":
-            # String already knows this email or this Odoo: the administrator pairs from String instead.
-            self._string_revoke_keys(committed=True)
-            raise UserError(body.get("message"))
+        self._string_revoke_keys(committed=True, keep=key_id)
         params = self.env["ir.config_parameter"].sudo()
-        params.set_param("string_connector.url", central)
         params.set_param("string_connector.start_token", body["poll_token"])
+        params.set_param("string_connector.start_confirm", "1")
+        return self.action_string_open_confirm()
+
+    def action_string_open_confirm(self):
+        """Opens the window for the code String emailed (its own record, as the Connect window)."""
+        if not self.env.user.has_group("base.group_system"):
+            raise UserError(_("Only an administrator can connect String."))
+        return {
+            "type": "ir.actions.act_window",
+            "name": _("Confirm your email"),
+            "res_model": "string.start.wizard",
+            "view_mode": "form",
+            "target": "new",
+        }
+
+    @api.model
+    def _string_start_post(self, path, payload):
+        """(HTTP status, body) of a start call to String's central address."""
+        response = requests.post(
+            self._string_central_url() + "/api/v1/crm/odoo/start/" + path,
+            json=payload,
+            headers={"Accept": "application/json", "User-Agent": "String-Odoo-App/1.3"},
+            timeout=20,
+            allow_redirects=False,
+        )
+        is_json = response.headers.get("Content-Type", "").startswith("application/json")
+        return response.status_code, (response.json() if is_json else {})
+
+    @api.model
+    def _string_confirm_start(self, code):
+        if not self.env.user.has_group("base.group_system"):
+            raise UserError(_("Only an administrator can connect String."))
+        params = self.env["ir.config_parameter"].sudo()
+        token = params.get_param("string_connector.start_token")
+        if not token:
+            raise UserError(_("Press Start with String again."))
+        try:
+            http_status, body = self._string_start_post("confirm", {"poll_token": token, "code": (code or "").strip()})
+        except requests.RequestException:
+            raise UserError(_("String could not be reached. Try again in a moment."))
+        if http_status == 404 or body.get("status") == "failed":
+            # Returned, not raised: an error would undo what is cleared here and keep the Start button hidden.
+            self._string_end_start(token, revoke=True)
+            return self._string_start_notice("danger", body.get("message") or _("Press Start with String again."))
+        if http_status != 200:
+            raise UserError(body.get("message") or _("String refused the code (HTTP %s).", http_status))
+        params.set_param("string_connector.start_confirm", False)
+        return self._string_start_notice("success", body.get("message") or _("Check your email for your String sign-in details."))
+
+    @api.model
+    def _string_start_notice(self, kind, message):
         return {
             "type": "ir.actions.client",
             "tag": "display_notification",
             "params": {
-                "type": "success",
-                "title": _("String is opening your workspace"),
-                "message": body.get("message") or _("Check your email for your String sign-in details."),
+                "type": kind,
+                "title": _("String is opening your workspace") if kind == "success" else _("String could not open your workspace."),
+                "message": message,
+                "sticky": kind != "success",
                 "next": {"type": "ir.actions.client", "tag": "reload"},
             },
         }
+
+    @api.model
+    def _string_end_start(self, token, revoke):
+        """The start is over: Start with String shows again (or the connection does). String drops what it kept for
+        the app only after this transaction is saved, so an answer lost or rolled back here can be asked for again."""
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_param("string_connector.start_token", False)
+        params.set_param("string_connector.start_confirm", False)
+        if revoke:
+            self._string_revoke_keys(committed=True)
+        url = self._string_central_url() + "/api/v1/crm/odoo/start/received"
+
+        def received():
+            try:
+                requests.post(url, json={"poll_token": token}, headers={"Accept": "application/json", "User-Agent": "String-Odoo-App/1.3"}, timeout=5, allow_redirects=False)
+            except requests.RequestException:
+                _logger.info("String could not be told that the start is over; it forgets it by itself")
+
+        self.env.cr.postcommit.add(received)
 
     def action_string_check_start(self):
         self.ensure_one()
         if not self.env.user.has_group("base.group_system"):
             raise UserError(_("Only an administrator can connect String."))
-        status = self._string_finish_start()
-        if status == "connected":
+        status, message = self._string_finish_start()
+        if status in (None, "connected"):
             return {"type": "ir.actions.client", "tag": "reload"}
-        if status in ("awaiting_connection", "failed", "unknown"):
-            raise UserError(self.env["ir.config_parameter"].sudo().get_param("string_connector.start_status") or _("String could not open your workspace."))
-        raise UserError(_("String is still opening your workspace. Try again in a minute."))
+        if status == "confirm_email":
+            return self.action_string_open_confirm()
+        if status == "provisioning":
+            raise UserError(_("String is still opening your workspace. Try again in a minute."))
+        # Returned, not raised: an error would undo what _string_finish_start cleared and keep the Start button hidden.
+        return self._string_start_notice("danger", message or _("Press Start with String again."))
 
     @api.model
     def _string_finish_start(self):
-        """Asks String how the start went; once connected, keeps what opening String inside Odoo needs."""
+        """Asks String how the start went; once connected, keeps what opening String inside Odoo needs.
+
+        Returns (status, message from String)."""
         params = self.env["ir.config_parameter"].sudo()
         token = params.get_param("string_connector.start_token")
         if not token:
-            return None
+            return None, None
         try:
-            response = requests.post(
-                self._string_central_url() + "/api/v1/crm/odoo/start/status",
-                json={"poll_token": token},
-                headers={"Accept": "application/json", "User-Agent": "String-Odoo-App/1.3"},
-                timeout=20,
-                allow_redirects=False,
-            )
-            body = response.json() if response.headers.get("Content-Type", "").startswith("application/json") else {}
+            http_status, body = self._string_start_post("status", {"poll_token": token})
         except requests.RequestException:
-            return "provisioning"
-        status = "unknown" if response.status_code == 404 else (body.get("status") or "provisioning")
-        if status == "provisioning":
-            return status
-        params.set_param("string_connector.start_token", False)
+            return "provisioning", None
+        status = body.get("status") or ("unknown" if body.get("error") == "unknown" else "provisioning")
+        if status in ("provisioning", "confirm_email"):
+            return status, body.get("message")
+        # The key is removed only when String says it did not use it: after "unknown" String may be connected with it.
+        self._string_end_start(token, revoke=status in ("awaiting_connection", "failed"))
         if status == "connected" and body.get("embed_secret"):
             params.set_param("string_connector.url", body.get("dashboard_url") or params.get_param("string_connector.url"))
             params.set_param("string_connector.connected", "1")
@@ -336,13 +419,11 @@ class ResConfigSettings(models.TransientModel):
             params.set_param("string_connector.embed_secret", body["embed_secret"])
             params.set_param("string_connector.workspace", body.get("workspace") or False)
             params.set_param("string_connector.connected_by", body.get("connected_by") or False)
-            params.set_param("string_connector.start_status", False)
             _logger.info("String started and connected for database %s", self.env.cr.dbname)
-            return "connected"
-        # Not connected after all (an existing account, or a failure): the key String did not use is removed.
-        self._string_revoke_keys(committed=True)
-        params.set_param("string_connector.start_status", body.get("message") or False)
-        return status
+            return "connected", None
+        if status in ("connected", "unknown"):
+            return "unknown", _("String no longer has the result of this start. Sign in to String and connect Odoo from Settings > Integrations with a pairing code.")
+        return status, body.get("message")
 
     def action_string_disconnect(self):
         self.ensure_one()
@@ -449,3 +530,16 @@ class StringConnectWizard(models.TransientModel):
     def action_connect(self):
         self.ensure_one()
         return self.env["res.config.settings"]._string_pair(self.string_url, self.string_pairing_code)
+
+
+class StringStartWizard(models.TransientModel):
+    """The window for the code String emails to prove the administrator's address before opening a workspace."""
+
+    _name = "string.start.wizard"
+    _description = "Confirm your email for String"
+
+    code = fields.Char(string="Code", required=True)
+
+    def action_confirm(self):
+        self.ensure_one()
+        return self.env["res.config.settings"]._string_confirm_start(self.code)

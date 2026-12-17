@@ -1,7 +1,7 @@
 # Arabic translation for the String connector.
 msgid ""
 msgstr ""
-"Project-Id-Version: Odoo Server 18.0\n"
+"Project-Id-Version: Odoo Server 17.0\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
@@ -128,8 +128,8 @@ msgstr "جديد على سترينغ؟ ابدأ مع سترينغ"
 
 #. module: string_connector
 #: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
-msgid "String opens a workspace for your company with your Odoo email, connects this Odoo to it, and emails you your sign-in details. No code to copy."
-msgstr "يفتح سترينغ مساحة عمل لشركتك ببريدك في Odoo، ويربط Odoo بها، ويرسل إليك بيانات الدخول بالبريد. لا حاجة لنسخ أي رمز."
+msgid "String emails you a code to confirm your Odoo email, then opens a workspace for your company, connects this Odoo to it, and emails you your sign-in details."
+msgstr "يرسل إليك سترينغ رمزًا لتأكيد بريدك في Odoo، ثم يفتح مساحة عمل لشركتك ويربط Odoo بها ويرسل إليك بيانات الدخول بالبريد."
 
 #. module: string_connector
 #: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
@@ -193,3 +193,54 @@ msgstr "تعذّر على سترينغ فتح مساحة عملك."
 #: code:addons/string_connector/models/res_config_settings.py:0
 msgid "String is still opening your workspace. Try again in a minute."
 msgstr "ما زال سترينغ يجهّز مساحة عملك. حاول بعد دقيقة."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+#: model_terms:ir.ui.view,arch_db:string_connector.string_start_wizard_view_form
+msgid "Confirm your email"
+msgstr "أكّد بريدك الإلكتروني"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "String emailed you a code. Type it to open your workspace, or press Start with String again for a new one."
+msgstr "أرسل إليك سترينغ رمزًا بالبريد. اكتبه لفتح مساحة عملك، أو اضغط «ابدأ مع سترينغ» مرة أخرى للحصول على رمز جديد."
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.res_config_settings_view_form_string
+msgid "Enter the code"
+msgstr "أدخل الرمز"
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.string_start_wizard_view_form
+msgid "String emailed a code to the address of your Odoo user. It works for 15 minutes."
+msgstr "أرسل سترينغ رمزًا إلى بريد مستخدمك في Odoo. يعمل الرمز لمدة 15 دقيقة."
+
+#. module: string_connector
+#: model_terms:ir.ui.view,arch_db:string_connector.string_start_wizard_view_form
+msgid "Confirm"
+msgstr "تأكيد"
+
+#. module: string_connector
+#: model:ir.model.fields,field_description:string_connector.field_string_start_wizard__code
+msgid "Code"
+msgstr "الرمز"
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "Press Start with String again."
+msgstr "اضغط «ابدأ مع سترينغ» مرة أخرى."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "String refused the code (HTTP %s)."
+msgstr "رفض سترينغ الرمز (HTTP %s)."
+
+#. module: string_connector
+#. odoo-python
+#: code:addons/string_connector/models/res_config_settings.py:0
+msgid "String no longer has the result of this start. Sign in to String and connect Odoo from Settings > Integrations with a pairing code."
+msgstr "لم تعد نتيجة هذا البدء متاحة لدى سترينغ. سجّل الدخول إلى سترينغ واربط Odoo من الإعدادات ثم التكاملات برمز الربط."
