@@ -8,33 +8,94 @@
             <xpath expr="//form" position="inside">
                 <app data-string="String" string="String" name="string_connector" groups="base.group_system">
                     <block title="Connection" name="string_connection">
+                        <setting string="New to String? Start with String"
+                                 help="String emails you a code to confirm your Odoo email, then opens a workspace for your company, connects this Odoo to it, and emails you your sign-in details."
+                                 invisible="string_connected or string_starting">
+                            <div class="mt8">
+                                <button name="action_string_start" type="object" string="Start with String" class="btn-primary"/>
+                            </div>
+                        </setting>
+                        <setting string="Confirm your email" invisible="not string_confirming"
+                                 help="String emailed you a code. Type it to open your workspace, or press Start with String again for a new one.">
+                            <div class="mt8">
+                                <button name="action_string_open_confirm" type="object" string="Enter the code" class="btn-primary"/>
+                            </div>
+                        </setting>
+                        <setting string="String is opening your workspace" invisible="string_connected or not string_starting"
+                                 help="Check your email for your String sign-in details. Odoo connects by itself in a few minutes.">
+                            <div class="mt8">
+                                <button name="action_string_check_start" type="object" string="Check now" class="btn-secondary"/>
+                            </div>
+                        </setting>
                         <setting string="Connect to String"
                                  help="Lead outcomes from Odoo (qualified, won, lost) are sent to Meta, TikTok, Snapchat, LinkedIn and X through String, and your best customers become lookalike audiences."
                                  invisible="string_connected">
-                            <div class="mt8">
-                                <field name="string_url" placeholder="https://yourcompany.thestring.net"/>
+                            <div class="text-muted mt8">
+                                Already on String? In String: Integrations &gt; Odoo &gt; Connect from Odoo. Copy the String address and the pairing code shown there.
                             </div>
                             <div class="mt8">
-                                <field name="string_pairing_code" placeholder="XXXX-XXXX"/>
-                            </div>
-                            <div class="mt8">
-                                <button name="action_string_connect" type="object" string="Connect" class="btn-primary"/>
+                                <button name="action_string_open_connect" type="object" string="Connect" class="btn-primary"/>
                             </div>
                         </setting>
                         <setting string="String is connected" invisible="not string_connected"
                                  help="Odoo stages reach String automatically. Choose in String what each stage reports to your ad platforms.">
+                            <div class="mt8" invisible="not string_workspace">
+                                <span class="text-muted">Workspace: </span><field name="string_workspace" readonly="1" class="fw-bold"/>
+                            </div>
                             <div class="mt8">
-                                <field name="string_url" readonly="1"/>
+                                <span class="text-muted">Address: </span><field name="string_url" readonly="1"/>
+                            </div>
+                            <div class="mt8" invisible="not string_connected_by">
+                                <span class="text-muted">Connected by: </span><field name="string_connected_by" readonly="1"/>
                             </div>
                             <div class="mt8">
                                 <button name="action_string_open" type="object" string="Open String" class="btn-link" icon="fa-arrow-right"/>
                                 <button name="action_string_disconnect" type="object" string="Disconnect" class="btn-link text-danger"
-                                        confirm="String will stop receiving Odoo updates. Continue?"/>
+                                        confirm="String will stop receiving Odoo updates (leads, calendars and products). Continue?"/>
                             </div>
                         </setting>
                     </block>
                 </app>
             </xpath>
+        </field>
+    </record>
+
+    <record id="string_start_wizard_view_form" model="ir.ui.view">
+        <field name="name">string.start.wizard.form</field>
+        <field name="model">string.start.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Confirm your email">
+                <p class="text-muted">
+                    String emailed a code to the address of your Odoo user. It works for 15 minutes.
+                </p>
+                <group>
+                    <field name="code" placeholder="123456"/>
+                </group>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirm" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="string_connect_wizard_view_form" model="ir.ui.view">
+        <field name="name">string.connect.wizard.form</field>
+        <field name="model">string.connect.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Connect to String">
+                <p class="text-muted">
+                    In String: Integrations &gt; Odoo &gt; Connect from Odoo. The code works once, for 15 minutes.
+                </p>
+                <group>
+                    <field name="string_url" placeholder="https://yourcompany.thestring.net"/>
+                    <field name="string_pairing_code" placeholder="XXXX-XXXX"/>
+                </group>
+                <footer>
+                    <button name="action_connect" type="object" string="Connect" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
         </field>
     </record>
 </odoo>
